@@ -73,10 +73,10 @@ class SafetyAlertService {
       ws.sendAlert(alert, null);
       ws.sendWorkOrderUpdate(workOrder, 'created');
 
-      return { sensorData, alert, workOrder, overallSafety };
+      return { sensorData, safetyLevel, alert, workOrder, overallSafety };
     }
 
-    return { sensorData, overallSafety };
+    return { sensorData, safetyLevel, overallSafety };
   }
 
   calculateSafetyMetrics(sensorType, value, thresholds, historicalData, materialProps) {
@@ -175,6 +175,7 @@ class SafetyAlertService {
       alertId: generateAlertId(),
       type: 'sensor',
       level,
+      priority: level === 'red' ? 'urgent' : level === 'orange' ? 'high' : 'medium',
       title: `${hazard.name} ${sensorTypeNames[sensor.type]}超标`,
       description: `${sensor.name}检测到${sensorTypeNames[sensor.type]}: ${sensorData.value}${sensorData.unit}，超过${level}级阈值${thresholdValue}${sensorData.unit}`,
       hazardId: hazard._id,
@@ -244,6 +245,11 @@ class SafetyAlertService {
         } else if (device.type === 'sprinkler') {
           signalType = 'sprinkler_start';
           reason = '橙色预警预启动喷淋系统';
+        }
+      } else if (level === 'yellow') {
+        if (device.type === 'exhaust_fan') {
+          signalType = 'exhaust_fan_start';
+          reason = '黄色预警启动排风系统';
         }
       }
 

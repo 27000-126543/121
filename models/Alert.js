@@ -16,6 +16,11 @@ const alertSchema = new mongoose.Schema({
     enum: ['yellow', 'orange', 'red'],
     required: true
   },
+  priority: {
+    type: String,
+    enum: ['low', 'medium', 'high', 'urgent'],
+    default: 'medium'
+  },
   title: {
     type: String,
     required: true
@@ -51,7 +56,7 @@ const alertSchema = new mongoose.Schema({
     zone: String
   },
   sensorData: {
-    type: String,
+    type: { type: String },
     value: Number,
     unit: String,
     threshold: Number

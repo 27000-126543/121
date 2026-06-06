@@ -78,7 +78,10 @@ const notificationSchema = new mongoose.Schema({
       enum: ['Point'],
       default: 'Point'
     },
-    coordinates: [Number]
+    coordinates: {
+      type: [Number],
+      default: [0, 0]
+    }
   }
 }, {
   timestamps: true

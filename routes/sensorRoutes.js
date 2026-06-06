@@ -8,23 +8,69 @@ const router = express.Router();
 
 router.post('/data', async (req, res, next) => {
   try {
-    const { sensorId, value, timestamp, metadata } = req.body;
+    const { sensorId, sensorCode, value, values, timestamp, metadata, quality } = req.body;
 
-    if (!sensorId || value === undefined) {
-      return next(new AppError('缺少传感器ID或数据值', 400));
+    if (!sensorId && !sensorCode) {
+      return next(new AppError('缺少传感器ID或传感器编号', 400));
     }
 
-    const result = await safetyAlertService.processSensorData({
-      sensorId,
-      value,
-      timestamp: timestamp ? new Date(timestamp) : new Date(),
-      metadata
-    });
+    if (sensorCode && values) {
+      const sensor = await Sensor.findOne({ sensorId: sensorCode });
+      if (!sensor) {
+        return next(new AppError(`传感器 ${sensorCode} 不存在`, 404));
+      }
 
-    res.status(200).json({
-      status: 'success',
-      data: result
-    });
+      const results = [];
+      for (const [type, val] of Object.entries(values)) {
+        if (sensor.type === type || (sensor.parameters && sensor.parameters[type])) {
+          const result = await safetyAlertService.processSensorData({
+            sensorId: sensor.sensorId,
+            value: val,
+            timestamp: timestamp ? new Date(timestamp) : new Date(),
+            metadata,
+            quality
+          });
+          if (result) {
+            results.push({ type, ...result });
+          }
+        }
+      }
+
+      const levelMap = { safe: 'safe', yellow: 'warning', orange: 'danger', red: 'critical' };
+      const alertLevel = results.length > 0 ? results[0].safetyLevel : 'safe';
+
+      return res.status(200).json({
+        status: 'success',
+        data: {
+          alertLevel: levelMap[alertLevel] || alertLevel,
+          safetyLevel: alertLevel,
+          results
+        }
+      });
+    }
+
+    if (sensorId && value !== undefined) {
+      const result = await safetyAlertService.processSensorData({
+        sensorId,
+        value,
+        timestamp: timestamp ? new Date(timestamp) : new Date(),
+        metadata,
+        quality
+      });
+
+      const levelMap = { safe: 'safe', yellow: 'warning', orange: 'danger', red: 'critical' };
+
+      res.status(200).json({
+        status: 'success',
+        data: {
+          ...result,
+          alertLevel: result ? (levelMap[result.safetyLevel] || result.safetyLevel) : 'safe',
+          safetyLevel: result ? result.safetyLevel : 'safe'
+        }
+      });
+    } else {
+      return next(new AppError('缺少数据值或values字段', 400));
+    }
   } catch (error) {
     next(error);
   }
@@ -221,9 +267,10 @@ router.get('/alerts', protect, async (req, res, next) => {
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
-      .populate('hazardId', 'name hazardCode')
+      .populate('hazardId', 'name code')
       .populate('sensorId', 'sensorId type')
-      .populate('userId', 'realName role')
+      .populate('acknowledgedBy', 'realName role')
+      .populate('resolvedBy', 'realName role')
       .populate('workOrderId', 'orderId title status');
 
     const total = await Alert.countDocuments(query);
@@ -458,7 +505,7 @@ router.get('/stats/overview', protect, async (req, res, next) => {
       todayAlerts,
       todaySensorData
     ] = await Promise.all([
-      Hazard.countDocuments({ status: 'active' }),
+      Hazard.countDocuments({ status: { $in: ['normal', 'maintenance'] } }),
       Alert.countDocuments({ status: { $in: ['pending', 'acknowledged'] } }),
       WorkOrder.countDocuments({ status: { $in: ['assigned', 'in_progress', 'escalated'] } }),
       Alert.countDocuments({ createdAt: { $gte: today } }),

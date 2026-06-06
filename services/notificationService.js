@@ -200,7 +200,8 @@ class NotificationService {
       channels: ['websocket', 'push'],
       actionRequired: true,
       actionUrl: `/work-orders/${workOrder.orderId}`,
-      data: { orderId: workOrder.orderId, updateType }
+      data: { orderId: workOrder.orderId, updateType },
+      location: workOrder.location
     });
   }
 
